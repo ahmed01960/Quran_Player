@@ -1,5 +1,5 @@
 /* sw.js — كاش أوفلاين لملفات التطبيق (الصوتيات نفسها في IndexedDB مش هنا). مولّد من build_pwa.py */
-const VERSION = 'quran-player-008dda1f85';
+const VERSION = 'quran-player-6bc3663cda';
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
