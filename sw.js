@@ -1,6 +1,6 @@
 /* sw.js — كاش أوفلاين لملفات التطبيق (الصوتيات نفسها في IndexedDB مش هنا). مولّد من build_pwa.py — ماتعدّلوش بإيدك.
  * بيمسح بس الكاشات اللي بتبدأ بـ quran-player- ومش الحالية. كاش النموذج (transformers-cache) وأي كاش تاني ما بيتلمسش. */
-const VERSION = 'quran-player-6eae231bb2';
+const VERSION = 'quran-player-85b3ecfe24';
 const LIB = 'quran-player-lib';
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 const ISOLATE = true; /* ترويسات العزل (COOP/COEP) عشان الخيوط المتعددة في onnxruntime: SharedArrayBuffer محتاجها */

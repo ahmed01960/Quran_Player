@@ -1803,7 +1803,7 @@ App.screen('settings', { mount(el, App) {
 (function () {
   'use strict';
   const E = (s) => App.esc(String(s));
-  const DEF = { lib: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2', model: 'omartariq612/whisper-tiny-ar-quran-onnx', start: 0, len: 30 };
+  const DEF = { lib: (/^https?:$/.test(location.protocol) ? new URL('vendor/transformers-3.0.2', location.href).href : 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2'), model: 'omartariq612/whisper-tiny-ar-quran-onnx', start: 0, len: 30 };
   let mod = null, modUrl = '', pipe = null, pipeKey = '', busy = false;
 
   /* فك ترميز الملف وقص نافذة وتحويلها لـ 16kHz أحادي (متوسط صناديق بدل الاستيفاء عشان مفيش aliasing) */
@@ -1830,6 +1830,7 @@ App.screen('settings', { mount(el, App) {
       try { mod = await import(libUrl + '/dist/transformers.min.js'); } catch (e) { mod = null; throw new Error('مقدرتش أحمّل المكتبة. الأول مرة محتاجة نت. (' + (e && e.message || e) + ')'); }
       modUrl = libUrl; pipe = null;
       try { mod.env.allowLocalModels = false; } catch (e) { /* مش مشكلة */ }
+      try { const w = mod.env.backends.onnx.wasm; if (libUrl.indexOf(location.origin) === 0) w.wasmPaths = libUrl + '/dist/'; w.numThreads = 1; } catch (e) { /* مش مشكلة */ }
     }
     const key = model;
     if (!pipe || pipeKey !== key) {
@@ -2362,7 +2363,7 @@ App.screen('settings', { mount(el, App) {
 
 </script>
 <script>
-/* bench_v1.js — R20: لوحة قياس سرعة التفريغ بإعدادات مختلفة (خيط واحد / عدة خيوط / WebGPU).
+/* bench_v1.js — R20/R21: لوحة قياس سرعة التفريغ بإعدادات مختلفة (خيط واحد / عدة خيوط / WebGPU).
  * كل خطوة بتشتغل بعد إعادة تحميل الصفحة، لأن onnxruntime بيثبّت عدد الخيوط مرة واحدة عند أول تشغيل.
  * الشغل بيتكمّل لوحده بعد كل إعادة تحميل (الحالة في localStorage). لو الصفحة وقعت في خطوة، بتتسجّل «فشلت» وبيكمّل اللي بعدها.
  * مش بيغيّر إعدادات التحليل العادي (AsrProbe.getPipe)، ده قياس بس. */
@@ -2436,6 +2437,7 @@ App.screen('settings', { mount(el, App) {
       say('بفك ترميز الصوت…'); const audio = await decode(job.trackId, job.start, job.len); r.secs = audio.length / 16000;
       say('بحمّل المكتبة…'); const mod = await import(job.lib + '/dist/transformers.min.js');
       try { mod.env.allowLocalModels = false; } catch (x) { /* مش مشكلة */ }
+      try { if (job.lib.indexOf(location.origin) === 0) mod.env.backends.onnx.wasm.wasmPaths = job.lib + '/dist/'; } catch (x) { /* مش مشكلة */ }
       if (S.device === 'wasm') mod.env.backends.onnx.wasm.numThreads = S.threads;
       say('بجهّز النموذج: ' + S.label + '…'); let t0 = performance.now();
       const p = await mod.pipeline('automatic-speech-recognition', job.model, { device: S.device, dtype: S.dtype });
