@@ -1868,12 +1868,14 @@ App.screen('settings', { mount(el, App) {
       <label class="small" style="flex:1">المدة (ثانية)<input id="ap-l" class="input" type="number" min="5" max="60" value="${DEF.len}" style="width:100%;min-height:48px"></label></div>
       <details class="small"><summary>إعدادات متقدمة</summary><label class="small">رابط المكتبة (ثابت على نسخة)<input id="ap-u" class="input" dir="ltr" value="${E(DEF.lib)}" style="width:100%;min-height:48px"></label></details>
       <button class="btn primary" id="ap-go">ابدأ التجربة</button>
+      <button class="btn ghost" id="ap-bn">قياس السرعة (خيوط / WebGPU)</button>
       <div id="ap-st" class="small muted" role="status"></div>
       <textarea id="ap-out" class="input" readonly dir="rtl" rows="6" style="width:100%;display:none"></textarea>
       <div id="ap-tm" class="small num" style="display:none"></div>
       <button class="btn ghost" id="ap-cp" style="display:none">انسخ النتيجة</button>`;
     const s = App.ui.sheet(box, { title: 'تجربة التفريغ الصوتي' });
     const q = (id) => box.querySelector(id), st = (m) => { q('#ap-st').textContent = m; };
+    q('#ap-bn').onclick = () => { if (window.Bench) { Bench.open(t); } };
     q('#ap-go').onclick = async () => {
       if (busy) return; busy = true; const go = q('#ap-go'); go.disabled = true; q('#ap-out').style.display = 'none'; q('#ap-tm').style.display = 'none'; q('#ap-cp').style.display = 'none';
       const o = { model: q('#ap-m').value.trim() || DEF.model, start: Math.max(0, +q('#ap-s').value || 0), len: Math.min(60, Math.max(5, +q('#ap-l').value || DEF.len)), lib: q('#ap-u').value.trim().replace(/\/$/, '') || DEF.lib };
@@ -1980,7 +1982,8 @@ App.screen('settings', { mount(el, App) {
 
 </script>
 <script>
-/* asrseq_v2.js (من v1 — v1 ما اتلمسش) — تعديلين من تقريرين حقيقيين: rmin 6→2 (تلاوة مجوّدة بطيئة 1.5–3 حرف/ث) و«مطابقة شبه تامة وفريدة» ما بتتعاقبش على القفزة وثقتها ≥0.55. 3ب-2: قيد الترتيب بين نوافذ التفريغ (Viterbi) + تحويل النتيجة لمقاطع segmap.
+/* asrseq_v3.js (من v2 — v2 ما اتلمسش): تعديل واحد من تقرير الأحقاف الحقيقي — القفزة قدّام «مطابقة شبه تامة» بقت بتكلّف exactJumpPen=0.02 بدل صفر، عشان لو آية نصها واحد في سورتين (فاطر 35:40 = الأحقاف 46:4) والتعادل يتحسم بسياق الترتيب مش بترتيب القايمة.
+ * asrseq_v2.js (من v1 — v1 ما اتلمسش) — تعديلين من تقريرين حقيقيين: rmin 6→2 (تلاوة مجوّدة بطيئة 1.5–3 حرف/ث) و«مطابقة شبه تامة وفريدة» ما بتتعاقبش على القفزة وثقتها ≥0.55. 3ب-2: قيد الترتيب بين نوافذ التفريغ (Viterbi) + تحويل النتيجة لمقاطع segmap.
  * دوال نقية. بتحتاج QuranText (quranText_v1.js) متعمله init. مفيش واجهة ولا تخزين. */
 (function (root) {
   'use strict';
@@ -1993,7 +1996,7 @@ App.screen('settings', { mount(el, App) {
     repeatPen: 0.15, // رجوع قصير (الشيخ كرّر آية)
     jumpPen: 0.1,    // قفزة بعيدة. اتخفّضت من 0.5 بعد تفريغ حقيقي (العشاء: الفاتحة ثم الحديد 11): 0.5 كان بيرفض نافذة صح excess=0.17 بعد قفزة مشروعة
     noneLink: 0.0,   // تكلفة المرور بحالة «مفيش»
-    exactScore: 0.95, exactMargin: 0.15, exactLen: 20, exactConf: 0.55 // «شبه تامة وفريدة»: تشابه ≥0.95، أطول من 19 حرف، وفرق ≥0.15 عن ثاني مرشح → مفيش عقوبة قفزة قدّامها، وثقتها ≥0.55 (قيم مقترحة من نافذة حقيقية واحدة: الفاتحة 1:7 في تلاوة أحمد السعيد)
+    exactJumpPen: 0.02, exactScore: 0.95, exactMargin: 0.15, exactLen: 20, exactConf: 0.55 // «شبه تامة وفريدة»: تشابه ≥0.95، أطول من 19 حرف، وفرق ≥0.15 عن ثاني مرشح → مفيش عقوبة قفزة قدّامها، وثقتها ≥0.55 (قيم مقترحة من نافذة حقيقية واحدة: الفاتحة 1:7 في تلاوة أحمد السعيد)
   };
   function setMatcher(q) { QT = q; }
 
@@ -2002,7 +2005,7 @@ App.screen('settings', { mount(el, App) {
     var d = b.s - a.e, lo = gap * p.rmin, hi = gap * p.rmax, mn = Math.min(lo, hi) - p.slack, mx = Math.max(lo, hi) + p.slack;
     if (d >= mn && d <= mx) return { cost: 0, ok: true };
     if (d < mn && d >= -((a.e - a.s) + 300)) return { cost: p.repeatPen, ok: false, kind: 'repeat' };
-    return { cost: b.exact ? 0 : p.jumpPen, ok: false, kind: 'jump' };
+    return { cost: b.exact ? p.exactJumpPen : p.jumpPen, ok: false, kind: 'jump' };
   }
 
   /* windows: [{t0,t1,text}] بالترتيب الزمني. text خام أو مطبّع (بنطبّعه). */
@@ -2358,6 +2361,165 @@ App.screen('settings', { mount(el, App) {
 })();
 
 </script>
+<script>
+/* bench_v1.js — R20: لوحة قياس سرعة التفريغ بإعدادات مختلفة (خيط واحد / عدة خيوط / WebGPU).
+ * كل خطوة بتشتغل بعد إعادة تحميل الصفحة، لأن onnxruntime بيثبّت عدد الخيوط مرة واحدة عند أول تشغيل.
+ * الشغل بيتكمّل لوحده بعد كل إعادة تحميل (الحالة في localStorage). لو الصفحة وقعت في خطوة، بتتسجّل «فشلت» وبيكمّل اللي بعدها.
+ * مش بيغيّر إعدادات التحليل العادي (AsrProbe.getPipe)، ده قياس بس. */
+(function () {
+  'use strict';
+  const KEY = 'qp-bench-job-v1', LAST = 'qp-bench-last-v1';
+  const E = (s) => App.esc(String(s));
+  const STEPS = {
+    w1: { label: 'wasm · q8 · خيط واحد', device: 'wasm', dtype: 'q8', threads: 1 },
+    w4: { label: 'wasm · q8 · 4 خيوط', device: 'wasm', dtype: 'q8', threads: 4, iso: true },
+    wf: { label: 'wasm · fp32 · 4 خيوط (تنزيل أكبر ~150MB)', device: 'wasm', dtype: 'fp32', threads: 4, iso: true },
+    gm: { label: 'WebGPU · مشفّر fp32 + مفكّك q4', device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, gpu: true },
+    gh: { label: 'WebGPU · fp16', device: 'webgpu', dtype: 'fp16', gpu: true, f16: true }
+  };
+  const ORDER = ['w1', 'w4', 'wf', 'gm', 'gh'], DEFAULT_ON = ['w1', 'w4', 'gm', 'gh'];
+  const ASR_OPTS = { language: 'arabic', task: 'transcribe', chunk_length_s: 30 }; /* نفس نداء التحليل في analyzeui */
+
+  const jget = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const jset = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+
+  async function env() {
+    const e = {
+      iso: !!self.crossOriginIsolated, cores: navigator.hardwareConcurrency || 0, sab: typeof SharedArrayBuffer !== 'undefined',
+      sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller), https: /^https?:$/.test(location.protocol),
+      gpu: false, f16: false, gpuInfo: '', ua: ((navigator.userAgent || '').match(/Android [\d.]+|Chrome\/[\d.]+/g) || []).join(' · ')
+    };
+    try {
+      if (navigator.gpu) {
+        const a = await navigator.gpu.requestAdapter();
+        if (a) {
+          e.gpu = true; e.f16 = !!(a.features && a.features.has('shader-f16'));
+          let i = a.info; if (!i && a.requestAdapterInfo) { try { i = await a.requestAdapterInfo(); } catch (x) { /* مش مشكلة */ } }
+          if (i) e.gpuInfo = [i.vendor, i.architecture].filter(Boolean).join(' ');
+        }
+      }
+    } catch (x) { /* WebGPU مش شغال */ }
+    return e;
+  }
+
+  /* فك ترميز نافذة وتحويلها 16kHz أحادي (نفس منطق AsrProbe.decodeWindow بس من غير شرط 30 دقيقة اللي بيعتمد على Player) */
+  async function decode(id, start, len) {
+    const blob = await Lib.blob(id); if (!blob) throw new Error('الملف مش موجود في التطبيق');
+    if (blob.size > 80e6) throw new Error('الملف كبير (>80MB) على فك الترميز الكامل، اختار ملف أصغر للقياس');
+    let ab = await blob.arrayBuffer(); const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
+    let buf; try { buf = await ctx.decodeAudioData(ab); } catch (e) { throw new Error('المتصفح مقدرش يفك ترميز الصوت'); } finally { ab = null; if (ctx.close) ctx.close(); }
+    const sr = buf.sampleRate, s0 = Math.floor(start * sr), n = Math.min(Math.floor(len * sr), buf.length - s0);
+    if (n < sr) throw new Error('الجزء ده برّه الملف');
+    const ratio = sr / 16000, m = Math.floor(n / ratio), out = new Float32Array(m), nc = buf.numberOfChannels, chs = [];
+    for (let c = 0; c < nc; c++) chs.push(buf.getChannelData(c));
+    for (let i = 0; i < m; i++) {
+      const a = s0 + Math.floor(i * ratio), b = Math.min(s0 + Math.floor((i + 1) * ratio), s0 + n); let sum = 0, cnt = 0;
+      for (let p = a; p < b; p++) { for (let c = 0; c < nc; c++) sum += chs[c][p]; cnt += nc; }
+      out[i] = cnt ? sum / cnt : 0;
+    }
+    return out;
+  }
+
+  function sim(a, b) { /* تشابه نصين: 1 - مسافة Levenshtein / الأطول */
+    if (a === b) return 1; const n = a.length, m = b.length; if (!n || !m) return 0;
+    let prev = new Array(m + 1), cur = new Array(m + 1); for (let j = 0; j <= m; j++) prev[j] = j;
+    for (let i = 1; i <= n; i++) { cur[0] = i; for (let j = 1; j <= m; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); const t = prev; prev = cur; cur = t; }
+    return 1 - prev[m] / Math.max(n, m);
+  }
+
+  async function runStep(job, key, say) {
+    const S = STEPS[key], r = { key, label: S.label }, e = await env(); r.iso = e.iso;
+    if (S.iso && !e.iso) { r.skip = 'مش متاح: crossOriginIsolated=false (الخيوط المتعددة مقفولة)'; return r; }
+    if (S.gpu && !e.gpu) { r.skip = 'WebGPU مش متاح في المتصفح ده'; return r; }
+    if (S.f16 && !e.f16) { r.skip = 'الجهاز مش بيدعم shader-f16'; return r; }
+    try {
+      say('بفك ترميز الصوت…'); const audio = await decode(job.trackId, job.start, job.len); r.secs = audio.length / 16000;
+      say('بحمّل المكتبة…'); const mod = await import(job.lib + '/dist/transformers.min.js');
+      try { mod.env.allowLocalModels = false; } catch (x) { /* مش مشكلة */ }
+      if (S.device === 'wasm') mod.env.backends.onnx.wasm.numThreads = S.threads;
+      say('بجهّز النموذج: ' + S.label + '…'); let t0 = performance.now();
+      const p = await mod.pipeline('automatic-speech-recognition', job.model, { device: S.device, dtype: S.dtype });
+      r.load = (performance.now() - t0) / 1000;
+      if (S.device === 'wasm') r.threads = mod.env.backends.onnx.wasm.numThreads;
+      say('تشغيل أول (فيه إحماء)…'); t0 = performance.now(); await p(audio.slice(), ASR_OPTS); r.run1 = (performance.now() - t0) / 1000;
+      say('تشغيل تاني (القياس الأساسي)…'); t0 = performance.now(); const o = await p(audio.slice(), ASR_OPTS); r.run2 = (performance.now() - t0) / 1000;
+      r.text = (o && o.text || '').trim();
+      try { if (p.dispose) await p.dispose(); } catch (x) { /* مش مشكلة */ }
+    } catch (x) { r.err = String(x && x.message || x).slice(0, 240); }
+    return r;
+  }
+
+  function report(job, e) {
+    const L = [], base = (job.res.find((r) => r.text) || {}).text || '';
+    L.push(`قياس R20 | ${e.ua || '?'} | أنوية ${e.cores} | isolated=${e.iso} | WebGPU=${e.gpu}${e.gpuInfo ? ' (' + e.gpuInfo + ')' : ''}${e.f16 ? ' f16' : ''}`);
+    L.push(`نافذة من ${job.start}ث لـ ${job.len}ث | ${job.model}`);
+    job.res.forEach((r) => {
+      if (r.skip) { L.push(`• ${r.label}: ما اتجرّبش — ${r.skip}`); return; }
+      if (r.err) { L.push(`• ${r.label}: فشل — ${r.err}`); return; }
+      const rtf = r.run2 / (r.secs || 1), s = base ? sim(base, r.text) : 1;
+      L.push(`• ${r.label}: تجهيز ${r.load.toFixed(1)}ث · أول ${r.run1.toFixed(1)}ث · تاني ${r.run2.toFixed(1)}ث (x${rtf.toFixed(2)})${r.threads != null ? ' · خيوط ' + r.threads : ''} · تشابه مع الأول ${s.toFixed(3)}`);
+    });
+    const bt = job.res.find((r) => r.text); if (bt) L.push('النص (' + bt.label + '): ' + bt.text);
+    job.res.forEach((r) => { if (r.text && bt && r !== bt && r.text !== bt.text) L.push('النص (' + r.label + '): ' + r.text); });
+    return L.join('\n');
+  }
+
+  function panel(title) { const box = document.createElement('div'); box.className = 'stack'; return Object.assign(App.ui.sheet(box, { title }), { box }); }
+
+  async function showReport(job) {
+    const e = await env(), txt = report(job, e); jset(LAST, { txt, at: Date.now() });
+    const sh = panel('نتيجة القياس'), b = sh.box;
+    b.innerHTML = `<textarea class="input" readonly dir="rtl" rows="14" style="width:100%">${E(txt)}</textarea><button class="btn primary" id="bn-cp">انسخ التقرير</button>`;
+    b.querySelector('#bn-cp').onclick = async () => { try { await navigator.clipboard.writeText(txt); App.ui.toast('اتنسخ'); } catch (x) { b.querySelector('textarea').select(); App.ui.toast('حدّد النص وانسخه يدوي'); } };
+  }
+
+  async function resume() {
+    let job = jget(KEY); if (!job) return;
+    if (job.i >= job.steps.length) { jset(KEY, null); return showReport(job); }
+    const key = job.steps[job.i], sh = panel('قياس السرعة شغّال'), b = sh.box;
+    b.innerHTML = `<div class="small" id="bn-t"></div><div class="small muted" id="bn-s" role="status"></div><button class="btn ghost" id="bn-x">إلغاء</button>`;
+    const say = (m) => { b.querySelector('#bn-s').textContent = m; }, head = () => { b.querySelector('#bn-t').textContent = `خطوة ${job.i + 1} من ${job.steps.length}: ${STEPS[key].label}`; };
+    head(); b.querySelector('#bn-x').onclick = () => { jset(KEY, null); sh.close(); App.ui.toast('اتلغى'); };
+    if (job.running === job.i) { /* الصفحة اتقفلت في نص الخطوة دي قبل كده */
+      job.res.push({ key, label: STEPS[key].label, err: 'الصفحة اتقفلت أثناء الخطوة دي (غالبًا نفاد الذاكرة)' }); job.running = -1; job.i++; jset(KEY, job); sh.close(); return resume();
+    }
+    job.running = job.i; jset(KEY, job);
+    const r = await runStep(job, key, say);
+    if (!jget(KEY)) return; /* اتلغى أثناء التشغيل */
+    job.res.push(r); job.running = -1; job.i++; jset(KEY, job);
+    if (job.i < job.steps.length) { say('تمام. بعيد تحميل الصفحة للخطوة الجاية…'); setTimeout(() => location.reload(), 700); }
+    else { jset(KEY, null); sh.close(); showReport(job); }
+  }
+
+  async function open(t) {
+    const e = await env(), last = jget(LAST), cur = Math.floor((window.Player && Player.st && Player.st.cur) || 0);
+    let hint = '';
+    if (!e.https) hint = 'لازم التطبيق يتفتح من رابط https (مش من ملف على الجهاز) عشان الخيوط المتعددة تشتغل.';
+    else if (!e.iso) hint = e.sw ? 'الصفحة مفتوحة من غير ترويسات العزل. اقفل التطبيق تمامًا وافتحه تاني (أو اضغط إعادة التحميل)، ولو فضلت false يبقى الـ service worker مش بيضيفها.' : 'الـ service worker لسه مش مفعّل. اضغط إعادة التحميل مرة، وبعدها القياس هيتفتح معزول.';
+    const box = document.createElement('div'); box.className = 'stack';
+    box.innerHTML = `<div class="small muted">بيقيس نفس الجزء من الملف بإعدادات مختلفة، ويقارن الزمن والنص. بيعيد تحميل الصفحة بين كل خطوة والتانية (طبيعي). أول مرة لكل إعداد بينزّل ملفات النموذج بتاعه.</div>
+      <div class="small num" dir="ltr" style="text-align:left">isolated: ${e.iso} · SharedArrayBuffer: ${e.sab} · cores: ${e.cores}<br>WebGPU: ${e.gpu ? 'yes' + (e.f16 ? ' (f16)' : '') + (e.gpuInfo ? ' · ' + E(e.gpuInfo) : '') : 'no'}<br>${E(e.ua)}</div>
+      ${hint ? `<div class="small">${E(hint)}</div><button class="btn ghost" id="bn-rl">إعادة التحميل</button>` : ''}
+      <div class="row" style="gap:8px"><label class="small" style="flex:1">من ثانية<input id="bn-s" class="input" type="number" min="0" value="${cur}" style="width:100%;min-height:48px"></label>
+      <label class="small" style="flex:1">المدة (ثانية)<input id="bn-l" class="input" type="number" min="5" max="30" value="20" style="width:100%;min-height:48px"></label></div>
+      ${ORDER.map((k) => `<label class="small row" style="gap:8px;align-items:center"><input type="checkbox" data-k="${k}" ${DEFAULT_ON.includes(k) ? 'checked' : ''}> ${E(STEPS[k].label)}</label>`).join('')}
+      <button class="btn primary" id="bn-go">ابدأ القياس</button>
+      ${last ? `<details class="small"><summary>آخر تقرير</summary><textarea class="input" readonly dir="rtl" rows="10" style="width:100%">${E(last.txt)}</textarea></details>` : ''}`;
+    const sh = App.ui.sheet(box, { title: 'قياس سرعة التفريغ' }), q = (s) => box.querySelector(s);
+    if (q('#bn-rl')) q('#bn-rl').onclick = () => location.reload();
+    q('#bn-go').onclick = () => {
+      const steps = ORDER.filter((k) => q(`[data-k=${k}]`).checked); if (!steps.length) return App.ui.toast('اختار خطوة واحدة على الأقل');
+      const job = { trackId: t.id, start: Math.max(0, +q('#bn-s').value || 0), len: Math.min(30, Math.max(5, +q('#bn-l').value || 20)), lib: (window.AsrProbe && AsrProbe.DEF.lib), model: (window.AsrProbe && AsrProbe.DEF.model), steps, i: 0, running: -1, res: [] };
+      if (!jset(KEY, job)) return App.ui.toast('المتصفح مش سامح بحفظ حالة القياس');
+      sh.close(); location.reload();
+    };
+  }
+
+  window.Bench = { open, resume, env };
+})();
+
+</script>
 <script>App.start();</script>
+<script>setTimeout(function () { try { window.Bench && Bench.resume(); } catch (e) { console.error(e); } }, 1200);</script>
 </body>
 </html>

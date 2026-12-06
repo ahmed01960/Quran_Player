@@ -1,8 +1,10 @@
 /* sw.js — كاش أوفلاين لملفات التطبيق (الصوتيات نفسها في IndexedDB مش هنا). مولّد من build_pwa.py — ماتعدّلوش بإيدك.
  * بيمسح بس الكاشات اللي بتبدأ بـ quran-player- ومش الحالية. كاش النموذج (transformers-cache) وأي كاش تاني ما بيتلمسش. */
-const VERSION = 'quran-player-ec7736b25b';
+const VERSION = 'quran-player-6eae231bb2';
 const LIB = 'quran-player-lib';
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
+const ISOLATE = true; /* ترويسات العزل (COOP/COEP) عشان الخيوط المتعددة في onnxruntime: SharedArrayBuffer محتاجها */
+const iso = (res) => { if (!ISOLATE || !res || res.type === 'opaque' || res.type === 'opaqueredirect' || !res.status) return res; const h = new Headers(res.headers); h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'credentialless'); return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); };
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -19,8 +21,8 @@ self.addEventListener('fetch', (e) => {
   }
   if (u.origin !== location.origin) return;
   if (r.mode === 'navigate') { /* الصفحة: الشبكة أولًا (التحديثات تظهر)، وأوفلاين من الكاش */
-    e.respondWith(fetch(r, { cache: 'no-store' }).then((n) => { if (n.ok) { const cp = n.clone(); caches.open(VERSION).then((c) => c.put('index.html', cp)); } return n; })
-      .catch(() => caches.match('index.html')));
+    e.respondWith(fetch(r, { cache: 'no-store' }).then((n) => { if (n.ok) { const cp = n.clone(); caches.open(VERSION).then((c) => c.put('index.html', cp)); } return iso(n); })
+      .catch(() => caches.match('index.html').then(iso)));
     return;
   }
   e.respondWith(caches.match(r).then((hit) => hit || fetch(r).then((n) => { if (n.ok) { const cp = n.clone(); caches.open(VERSION).then((c) => c.put(r, cp)); } return n; })));
