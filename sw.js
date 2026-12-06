@@ -1,16 +1,25 @@
-/* sw.js — كاش أوفلاين لملفات التطبيق (الصوتيات نفسها في IndexedDB مش هنا). مولّد من build_pwa.py */
-const VERSION = 'quran-player-6bc3663cda';
+/* sw.js — كاش أوفلاين لملفات التطبيق (الصوتيات نفسها في IndexedDB مش هنا). مولّد من build_pwa.py — ماتعدّلوش بإيدك.
+ * بيمسح بس الكاشات اللي بتبدأ بـ quran-player- ومش الحالية. كاش النموذج (transformers-cache) وأي كاش تاني ما بيتلمسش. */
+const VERSION = 'quran-player-ec7736b25b';
+const LIB = 'quran-player-lib';
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(
+    ks.filter((k) => k.indexOf('quran-player-') === 0 && k !== VERSION && k !== LIB).map((k) => caches.delete(k))
+  )).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
-  const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  if (r.mode === 'navigate') {  /* الصفحة: الشبكة أولًا (تحديثات تظهر تلقائيًا)، وأوفلاين من الكاش */
-    e.respondWith(fetch(r).then((n) => { const cp = n.clone(); caches.open(VERSION).then((c) => c.put('index.html', cp)); return n; })
+  const r = e.request; if (r.method !== 'GET') return; const u = new URL(r.url);
+  if (u.hostname === 'cdn.jsdelivr.net') { /* مكتبة التفريغ وملفات wasm بتاعتها: الكاش أولًا (الرابط مثبّت على نسخة) */
+    e.respondWith(caches.open(LIB).then((c) => c.match(r).then((hit) => hit || fetch(r).then((n) => { if (n.ok) c.put(r, n.clone()); return n; }))));
+    return;
+  }
+  if (u.origin !== location.origin) return;
+  if (r.mode === 'navigate') { /* الصفحة: الشبكة أولًا (التحديثات تظهر)، وأوفلاين من الكاش */
+    e.respondWith(fetch(r, { cache: 'no-store' }).then((n) => { if (n.ok) { const cp = n.clone(); caches.open(VERSION).then((c) => c.put('index.html', cp)); } return n; })
       .catch(() => caches.match('index.html')));
     return;
   }
