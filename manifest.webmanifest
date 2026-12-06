@@ -1,0 +1,39 @@
+{
+  "id": "./",
+  "name": "مشغّل القرآن",
+  "short_name": "مشغّل القرآن",
+  "description": "مشغل قرآن بدون إعلانات: تنظيم السور حسب القارئ، مؤقت نوم، ومعلومات السور",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0B0F14",
+  "theme_color": "#1B7F4B",
+  "categories": [
+    "education",
+    "music",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
